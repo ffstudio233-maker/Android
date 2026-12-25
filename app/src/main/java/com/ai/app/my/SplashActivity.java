@@ -274,6 +274,8 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        LiyaCrashHelper.install(this);
+        LiyaCrashHelper.ensureFirebaseInitialized(this);
         LiyaDialogsHelper.applySavedAppearanceMode(this);
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) getSupportActionBar().hide();

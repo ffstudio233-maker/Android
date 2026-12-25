@@ -77,10 +77,23 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        LiyaCrashHelper.install(this);
         LiyaDialogsHelper.applySavedAppearanceMode(this);
 
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) getSupportActionBar().hide();
+
+        String prevCrash = LiyaCrashHelper.readSavedCrash(this);
+        if (prevCrash != null) {
+            LiyaCrashHelper.showErrorScreen(this, "Previous Crash Detected", prevCrash, new Runnable() {
+                @Override
+                public void run() {
+                    recreate();
+                }
+            });
+            return;
+        }
+
         setContentView(R.layout.activity_splash);
 
         splashRoot = findViewById(R.id.splashRoot);
@@ -581,12 +594,28 @@ public class MainActivity extends AppCompatActivity {
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (isFinishing()) return;
-                boolean loggedIn = FirebaseAuth.getInstance().getCurrentUser() != null;
-                Intent next = new Intent(MainActivity.this, loggedIn ? SplashActivity.class : AuthActivity.class);
-                startActivity(next);
-                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-                finish();
+                if (isFinishing() || isDestroyed()) return;
+                try {
+                    boolean fbReady = LiyaCrashHelper.ensureFirebaseInitialized(MainActivity.this);
+                    boolean loggedIn = false;
+                    if (fbReady) {
+                        loggedIn = FirebaseAuth.getInstance().getCurrentUser() != null;
+                    }
+                    Intent next = new Intent(MainActivity.this, loggedIn ? SplashActivity.class : AuthActivity.class);
+                    startActivity(next);
+                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+                    finish();
+                } catch (Throwable t) {
+                    String trace = LiyaCrashHelper.stackTraceToString(t);
+                    LiyaCrashHelper.saveCrash(MainActivity.this, "MainActivity.proceedNext error:\n" + trace);
+                    LiyaCrashHelper.showErrorScreen(MainActivity.this, "Launch Error", trace, new Runnable() {
+                        @Override
+                        public void run() {
+                            navigated = false;
+                            recreate();
+                        }
+                    });
+                }
             }
         }, 420L);
     }

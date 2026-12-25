@@ -73,45 +73,57 @@ public class AuthActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        try {
-            if (AppCompatDelegate.getDefaultNightMode() != AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM) {
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
-            }
-        } catch (Throwable ignored) {}
+        LiyaCrashHelper.install(this);
+        LiyaDialogsHelper.applySavedAppearanceMode(this);
 
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) getSupportActionBar().hide();
 
-        mAuth = FirebaseAuth.getInstance();
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        try {
+            LiyaCrashHelper.ensureFirebaseInitialized(this);
+            mAuth = FirebaseAuth.getInstance();
+            prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
 
-        // Already signed in? Jump straight to Liya Baby home (SplashActivity)
-        if (mAuth.getCurrentUser() != null) {
-            goToMainApp();
-            return;
-        }
-
-        // Configure native Google Sign-In (real Google OAuth ID Token -> Firebase Auth)
-        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-                .requestIdToken(WEB_CLIENT_ID)
-                .requestEmail()
-                .requestProfile()
-                .build();
-        mGoogleSignInClient = GoogleSignIn.getClient(this, gso);
-
-        setContentView(R.layout.activity_auth);
-        bindViews();
-        applyTheme();
-        playEntranceAnimation();
-
-        btnContinueGoogle.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!isSigningIn) {
-                    launchRealGoogleSignIn();
-                }
+            // Already signed in? Jump straight to Liya Baby home (SplashActivity)
+            if (mAuth.getCurrentUser() != null) {
+                goToMainApp();
+                return;
             }
-        });
+
+            // Configure native Google Sign-In (real Google OAuth ID Token -> Firebase Auth)
+            try {
+                GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                        .requestIdToken(WEB_CLIENT_ID)
+                        .requestEmail()
+                        .requestProfile()
+                        .build();
+                mGoogleSignInClient = GoogleSignIn.getClient(this, gso);
+            } catch (Throwable gEx) {
+                LiyaCrashHelper.saveCrash(this, "GoogleSignIn init error:\n" + LiyaCrashHelper.stackTraceToString(gEx));
+            }
+
+            setContentView(R.layout.activity_auth);
+            bindViews();
+            applyTheme();
+            playEntranceAnimation();
+
+            btnContinueGoogle.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (!isSigningIn) {
+                        if (mGoogleSignInClient == null) {
+                            showError("Google Sign-In unavailable on this device. Please update Google Play Services.");
+                            return;
+                        }
+                        launchRealGoogleSignIn();
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            String trace = LiyaCrashHelper.stackTraceToString(t);
+            LiyaCrashHelper.saveCrash(this, "AuthActivity.onCreate error:\n" + trace);
+            LiyaCrashHelper.showErrorScreen(this, "Login Screen Error", trace, null);
+        }
     }
 
     private void bindViews() {
