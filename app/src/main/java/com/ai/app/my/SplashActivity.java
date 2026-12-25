@@ -302,10 +302,10 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
         httpClient = new OkHttpClient.Builder()
                 .protocols(Collections.singletonList(Protocol.HTTP_1_1))
                 .connectionPool(new ConnectionPool(4, 30, TimeUnit.SECONDS))
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(35, TimeUnit.SECONDS)
-                .writeTimeout(20, TimeUnit.SECONDS)
-                .callTimeout(120, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(120, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .callTimeout(300, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build();
 
@@ -2135,7 +2135,7 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
 
                 if (pendingTypeQueue.length() > 0) {
                     int qLen = pendingTypeQueue.length();
-                    int step = qLen > 120 ? 6 : (qLen > 40 ? 3 : 2);
+                    int step = qLen > 1200 ? 64 : (qLen > 400 ? 28 : (qLen > 120 ? 12 : (qLen > 40 ? 5 : 2)));
                     int take = Math.min(step, qLen);
                     String chunk = pendingTypeQueue.substring(0, take);
                     pendingTypeQueue.delete(0, take);
@@ -3431,8 +3431,9 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
         sb.append("GENERAL PERSONA & BASE INSTRUCTIONS:\n").append(baseSystemPrompt).append("\n\n");
         sb.append(LiyaDialogsHelper.buildPreferencesPromptInstruction(this));
 
-        sb.append("FULL & DETAILED REPLY RULE (HIGH PRIORITY):\n");
-        sb.append("- Whenever the user asks a question, wants an explanation, story, advice, study help, code, or is chatting warmly: give a COMPLETE, RICH, NATURAL, detailed reply. NEVER stop abruptly after just 1-2 short lines unless the user explicitly asks for a short answer or it is a simple tool confirmation (e.g., turning on flashlight).\n\n");
+        sb.append("FULL, UNRESTRICTED LONG-REPLY & COMPLETE COUNTING RULE (HIGHEST PRIORITY):\n");
+        sb.append("- Whenever the user asks a question, wants an explanation, story, essay, advice, study help, code, list, or is chatting warmly: give a COMPLETE, RICH, NATURAL, thorough reply. NEVER stop abruptly after just 1-2 short lines unless the user explicitly asks for a short answer or it is only a simple tool confirmation (e.g., turning on flashlight).\n");
+        sb.append("- If the user asks you to COUNT (e.g., 1 to 100, 1 to 500, 1 to 1000), recite a full table/alphabet/list, or write something very long: WRITE OR SPEAK EVERY SINGLE NUMBER/ITEM SEQUENTIALLY from the very first one to the very last one. NEVER skip with '...', NEVER summarize halfway, and NEVER stop at 10/50/100!\n\n");
 
         sb.append("VOICE & CONVERSATION CONTROL RULES:\n");
         sb.append("- If user says 'থামো', 'চুপ', 'দাঁড়াও', 'স্টপ', 'একটু অপেক্ষা করো', 'pause', or 'wait': call control_conversation(action='pause') and stay silent.\n");
@@ -3562,15 +3563,16 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
                     for (int mIdx = 0; mIdx < modelQueue.size() && !streamCanceledByUser; mIdx++) {
                         String chosenModel = modelQueue.get(mIdx);
                         boolean stripThinkingConfig = false;
+                        int targetMaxTokens = 32768;
 
-                        for (int attempt = 0; attempt < 2 && !streamCanceledByUser; attempt++) {
+                        for (int attempt = 0; attempt < 3 && !streamCanceledByUser; attempt++) {
                             Response response = null;
                             try {
                                 JSONObject body = new JSONObject()
                                         .put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", sysPrompt))))
                                         .put("contents", contents);
                                 JSONObject genCfg = new JSONObject();
-                                genCfg.put("maxOutputTokens", 4096);
+                                genCfg.put("maxOutputTokens", targetMaxTokens);
                                 if (!stripThinkingConfig) {
                                     if (chosenModel.contains("2.5")) {
                                         genCfg.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
@@ -3602,6 +3604,10 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
                                         stripThinkingConfig = true;
                                         continue;
                                     }
+                                    if (code == 400 && targetMaxTokens > 8192 && (errLow.contains("maxoutputtokens") || errLow.contains("output token") || errLow.contains("max_output"))) {
+                                        targetMaxTokens = 8192;
+                                        continue;
+                                    }
                                     if (code == 404 || code == 429 || code >= 500 || (code == 400 && !errLow.contains("api key"))) {
                                         break;
                                     }
@@ -3609,6 +3615,7 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
                                     break;
                                 }
 
+                                StringBuilder segBuf = new StringBuilder();
                                 BufferedSource source = response.body().source();
                                 while (!source.exhausted() && !streamCanceledByUser) {
                                     String line = source.readUtf8Line();
@@ -3647,11 +3654,88 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
                                         if (p.has("text") && !p.optBoolean("thought", false)) {
                                             String t = p.optString("text", "");
                                             if (!t.isEmpty()) {
+                                                segBuf.append(t);
                                                 fullRawBuf.append(t);
                                                 enqueueTypewriterDelta(t);
                                             }
                                         }
                                     }
+                                }
+
+                                // Auto-continue seamlessly up to 3 times if Gemini hits MAX_TOKENS
+                                int autoContCount = 0;
+                                while ("MAX_TOKENS".equals(lastFinishReason) && autoContCount < 3 && !streamCanceledByUser && segBuf.length() > 0) {
+                                    autoContCount++;
+                                    lastFinishReason = "";
+                                    JSONArray contContents = new JSONArray(contents.toString());
+                                    contContents.put(new JSONObject().put("role", "model").put("parts",
+                                            new JSONArray().put(new JSONObject().put("text", fullRawBuf.toString()))));
+                                    contContents.put(new JSONObject().put("role", "user").put("parts",
+                                            new JSONArray().put(new JSONObject().put("text",
+                                                    "Continue EXACTLY from where you stopped without repeating anything, without skipping any numbers/items, and finish completely."))));
+                                    JSONObject cBody = new JSONObject()
+                                            .put("systemInstruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", sysPrompt))))
+                                            .put("contents", contContents);
+                                    JSONObject cGenCfg = new JSONObject().put("maxOutputTokens", targetMaxTokens);
+                                    if (!stripThinkingConfig) {
+                                        if (chosenModel.contains("2.5")) {
+                                            cGenCfg.put("thinkingConfig", new JSONObject().put("thinkingBudget", 0));
+                                        } else if (chosenModel.contains("gemini-3") || chosenModel.contains("gemini-4")) {
+                                            cGenCfg.put("thinkingConfig", new JSONObject().put("thinkingLevel", "LOW"));
+                                        }
+                                    }
+                                    cBody.put("generationConfig", cGenCfg);
+
+                                    Request cReq = new Request.Builder()
+                                            .url(url)
+                                            .addHeader("x-goog-api-key", apiKey)
+                                            .post(RequestBody.create(jsonType, cBody.toString()))
+                                            .build();
+                                    Response cResp = null;
+                                    try {
+                                        activeStreamCall = httpClient.newCall(cReq);
+                                        cResp = activeStreamCall.execute();
+                                        if (!cResp.isSuccessful() || cResp.body() == null) break;
+                                        BufferedSource cSrc = cResp.body().source();
+                                        while (!cSrc.exhausted() && !streamCanceledByUser) {
+                                            String cLine = cSrc.readUtf8Line();
+                                            if (cLine == null) break;
+                                            cLine = cLine.trim();
+                                            if (!cLine.startsWith("data:")) continue;
+                                            String cPayload = cLine.substring(5).trim();
+                                            if (cPayload.isEmpty() || "[DONE]".equals(cPayload)) continue;
+                                            JSONObject cChunk = new JSONObject(cPayload);
+                                            JSONArray cCands = cChunk.optJSONArray("candidates");
+                                            if (cCands == null || cCands.length() == 0) continue;
+                                            JSONObject cCand0 = cCands.getJSONObject(0);
+                                            String cFr = cCand0.optString("finishReason", "");
+                                            if (!cFr.isEmpty()) lastFinishReason = cFr;
+                                            JSONObject cContent = cCand0.optJSONObject("content");
+                                            if (cContent == null) continue;
+                                            JSONArray cParts = cContent.optJSONArray("parts");
+                                            if (cParts == null) continue;
+                                            for (int i = 0; i < cParts.length(); i++) {
+                                                JSONObject cp = cParts.getJSONObject(i);
+                                                if (cp.has("text") && !cp.optBoolean("thought", false)) {
+                                                    String ct = cp.optString("text", "");
+                                                    if (!ct.isEmpty()) {
+                                                        fullRawBuf.append(ct);
+                                                        enqueueTypewriterDelta(ct);
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } catch (Exception ignored) {
+                                        break;
+                                    } finally {
+                                        if (cResp != null) { try { cResp.close(); } catch (Exception ignored) {} }
+                                    }
+                                }
+
+                                if ("MAX_TOKENS".equals(lastFinishReason) && fullRawBuf.length() > 0) {
+                                    String moreNote = "\n\n*(উত্তরটা অনেক বড় হওয়ায় এখানে থেমেছে — 'চালিয়ে যাও' লিখলেই এখান থেকে শেষ করব!)*";
+                                    fullRawBuf.append(moreNote);
+                                    enqueueTypewriterDelta(moreNote);
                                 }
 
                                 if (fullRawBuf.length() == 0 && !lastFinishReason.isEmpty() && !"STOP".equals(lastFinishReason)) {
@@ -3780,7 +3864,6 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
         stopTtsPlayback();
         String speakable = rawText.replaceAll("```[\\s\\S]*?```", " ").replaceAll("[#*_`>|]", " ").trim();
         if (speakable.isEmpty()) return;
-        if (speakable.length() > 3800) speakable = speakable.substring(0, 3800);
         Locale targetLocale = Pattern.compile("[\\u0980-\\u09FF]").matcher(speakable).find()
                 ? new Locale("bn", "BD")
                 : Locale.US;
@@ -3795,7 +3878,30 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
             btnSpeak.setText("Stop");
             btnSpeak.setTextColor(Color.parseColor("#FF9F43"));
         }
-        int res = tts.speak(speakable, TextToSpeech.QUEUE_FLUSH, null, "liya_tts_" + System.currentTimeMillis());
+        // Chunk long messages cleanly so TTS reads the ENTIRE reply (e.g. 1 to 1000) without cutting off
+        int maxChunk = 3200;
+        int pos = 0;
+        int chunkIdx = 0;
+        int res = TextToSpeech.SUCCESS;
+        long baseId = System.currentTimeMillis();
+        while (pos < speakable.length()) {
+            int end = Math.min(pos + maxChunk, speakable.length());
+            if (end < speakable.length()) {
+                int brk = speakable.lastIndexOf('\n', end);
+                if (brk <= pos + 500) brk = speakable.lastIndexOf('।', end);
+                if (brk <= pos + 500) brk = speakable.lastIndexOf('.', end);
+                if (brk <= pos + 500) brk = speakable.lastIndexOf(',', end);
+                if (brk <= pos + 500) brk = speakable.lastIndexOf(' ', end);
+                if (brk > pos) end = brk + 1;
+            }
+            String part = speakable.substring(pos, end).trim();
+            pos = end;
+            if (part.isEmpty()) continue;
+            int mode = (chunkIdx == 0) ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD;
+            int r = tts.speak(part, mode, null, "liya_tts_" + baseId + "_" + chunkIdx);
+            if (chunkIdx == 0) res = r;
+            chunkIdx++;
+        }
         if (res == TextToSpeech.ERROR) {
             resetTtsButtonUI();
             Toast.makeText(this, "TTS voice is unavailable for this language.", Toast.LENGTH_SHORT).show();

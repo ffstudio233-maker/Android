@@ -223,7 +223,7 @@ public class LiyaDialogsHelper {
                 sb.append("- RESPONSE LANGUAGE: Prefer natural, warm Bengali (বাংলা লিপি) for replies.\n");
             }
             if ("professional".equals(persona)) {
-                sb.append("- PERSONALITY MODE: Professional — be concise, structured, respectful, and crisp like an executive assistant.\n\n");
+                sb.append("- PERSONALITY MODE: Professional — be clear, thorough, structured, and respectful like an executive assistant.\n\n");
             } else if ("cute".equals(persona)) {
                 sb.append("- PERSONALITY MODE: Cute Companion — be sweet, playful, caring, expressive, and affectionate like a close friend.\n\n");
             } else if ("study".equals(persona)) {

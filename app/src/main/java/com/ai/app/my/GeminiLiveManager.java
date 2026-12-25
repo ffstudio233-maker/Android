@@ -618,9 +618,10 @@ public class GeminiLiveManager {
 
                     String sysPrompt = callback.getSystemPromptForLive();
                     if (sysPrompt == null) sysPrompt = "";
-                    // Extra runtime safety & natural full-reply rules appended for Live Voice mode
+                    // Extra runtime safety & unrestricted full-reply/counting rules for Live Voice mode
                     sysPrompt += "\n\nLIVE VOICE SAFETY & FULL-REPLY RULES (STRICTLY ENFORCE):\n"
                             + "- Give FULL, NATURAL, COMPLETE, helpful answers when explaining, teaching, storytelling, or answering questions. NEVER abruptly stop after 1-2 short lines unless the user explicitly asks for a short reply or it is only a simple tool confirmation (like turning on flashlight).\n"
+                            + "- If the user asks you to COUNT (e.g., 1 to 100, 1 to 500, 1 to 1000), recite a full list/alphabet/table, or tell a long story: say EVERY SINGLE NUMBER/ITEM clearly in order from start to finish. NEVER skip numbers, NEVER summarize halfway, and NEVER stop early unless the user explicitly says 'থামো'/'stop'!\n"
                             + "- NEVER claim a phone call, SMS, or WhatsApp auto-send succeeded unless the tool returned status='sent' or 'calling'.\n"
                             + "- If lookup_contacts or call/SMS returns 'ambiguous_contacts', read the options aloud and ask which exact person the user means.\n"
                             + "- For phone calls, SMS send, and WhatsApp auto-send, ALWAYS wait for the user's explicit verbal confirmation ('হ্যাঁ' / 'জি' / 'কল দাও' / 'পাঠাও') AFTER reading out the name/number/message.\n"
