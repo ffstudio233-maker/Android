@@ -98,7 +98,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:letterSpacing="0.02"
-            android:text="শুরু হচ্ছে..."
+            android:text="Starting..."
             android:textColor="#9BB2D8"
             android:textSize="13sp" />
     </LinearLayout>

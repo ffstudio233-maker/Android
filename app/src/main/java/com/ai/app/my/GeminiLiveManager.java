@@ -235,7 +235,8 @@ public class GeminiLiveManager {
                 || "set_alarm_timer".equals(name)
                 || "set_brightness".equals(name)
                 || "control_media".equals(name)
-                || "play_youtube_music".equals(name);
+                || "play_youtube_music".equals(name)
+                || "start_navigation".equals(name);
     }
 
     public String getCurrentAiCaptionOrDefault() {
@@ -244,10 +245,10 @@ public class GeminiLiveManager {
                 return stripIncompleteTags(liveAiBuf.toString().trim());
             }
         }
-        if (callback == null) return "শুনছি...";
+        if (callback == null) return "Listening...";
         return callback.isCurrentUserSayem()
-                ? "শুনছি বস..."
-                : "শুনছি " + callback.getCurrentUserFirstName() + "...";
+                ? "Listening, Boss..."
+                : "Listening, " + callback.getCurrentUserFirstName() + "...";
     }
 
     /**
@@ -290,16 +291,21 @@ public class GeminiLiveManager {
     public void startSession() {
         if (context == null || callback == null) return;
 
+        if (!LiyaPhoneToolsHelper.isInternetAvailable(context)) {
+            callback.onLiveToast("No internet connection. Please connect to Wi-Fi or Mobile Data and try again.", true);
+            return;
+        }
+
         // Pre-flight API key check (prevents looping dead models on invalid/empty key)
         String key = callback.getApiKey() != null ? callback.getApiKey().replaceAll("\\s+", "") : "";
         if (key.isEmpty()) {
-            callback.onLiveToast("API Key পাওয়া যায়নি! Settings → My Gemini API Key থেকে সঠিক কী সেট করুন।", true);
+            callback.onLiveToast("API Key missing! Add a valid key in Settings -> My Gemini API Key.", true);
             return;
         }
 
         callback.onStopTextAndTtsBeforeLive();
         if (!initAudioPipeline()) {
-            callback.onLiveToast("মাইক্রোফোন বা অডিও চালু করা যায়নি! অন্য কোনো অ্যাপ মাইক ব্যবহার করছে কিনা দেখুন।", true);
+            callback.onLiveToast("Unable to start microphone or audio. Check if another app is using the mic.", true);
             return;
         }
 
@@ -339,7 +345,7 @@ public class GeminiLiveManager {
         acquireLiveWakeLock();
         callback.onLiveStateChanged(true, "thinking", "LIYA BABY • LIVE");
         if (!callback.isChatActive()) {
-            callback.onLiveHeroCaption("Liya Baby Live", "#00D9F5", "সংযুক্ত হচ্ছে...", 20f);
+            callback.onLiveHeroCaption("Liya Baby Live", "#00D9F5", "Connecting...", 20f);
         }
 
         connectLiveWebSocket(currentLiveModel, false);
@@ -618,15 +624,25 @@ public class GeminiLiveManager {
 
                     String sysPrompt = callback.getSystemPromptForLive();
                     if (sysPrompt == null) sysPrompt = "";
-                    // Extra runtime safety & unrestricted full-reply/counting rules for Live Voice mode
-                    sysPrompt += "\n\nLIVE VOICE SAFETY & FULL-REPLY RULES (STRICTLY ENFORCE):\n"
-                            + "- Give FULL, NATURAL, COMPLETE, helpful answers when explaining, teaching, storytelling, or answering questions. NEVER abruptly stop after 1-2 short lines unless the user explicitly asks for a short reply or it is only a simple tool confirmation (like turning on flashlight).\n"
-                            + "- If the user asks you to COUNT (e.g., 1 to 100, 1 to 500, 1 to 1000), recite a full list/alphabet/table, or tell a long story: say EVERY SINGLE NUMBER/ITEM clearly in order from start to finish. NEVER skip numbers, NEVER summarize halfway, and NEVER stop early unless the user explicitly says 'থামো'/'stop'!\n"
+                    // Extra runtime voice, safety, screen-first phone control & unrestricted full-reply rules for Live Voice mode
+                    sysPrompt += "\n\nNATURAL BANGLADESHI BENGALI VOICE DELIVERY (HIGHEST PRIORITY):\n"
+                            + "- Speak in natural, everyday Bangladeshi Bengali (not stiff textbook/formal Bangla).\n"
+                            + "- Use a soft, sweet, gentle, feminine voice with genuine warmth and effortless charm.\n"
+                            + "- Sound like a real, caring human having a relaxed friendly conversation — with natural rhythm, soft pauses, gentle breaths, and authentic emotional expression.\n"
+                            + "- Avoid robotic, flat, overly formal, exaggerated, or overly dramatic speech.\n"
+                            + "\nLIVE VOICE TASK, PHONE CONTROL & FULL-REPLY RULES (STRICTLY ENFORCE):\n"
+                            + "- COMPLETE EVERY REQUEST: If asked for today's news, weather, facts, or anything online, use Google Search immediately and give real up-to-date answers — never give up or guess.\n"
+                            + "- SCREEN-FIRST & ZERO-MISTAKE PHONE CONTROL: Whenever controlling the phone, ALWAYS call control_screen(action='read_screen') first to see what is actually on screen, verify after every step, and carefully navigate/scroll until the task is genuinely completed. Never tap blindly or give wrong results.\n"
+                            + "- SHORT WORDS DURING PHONE CONTROL: While executing phone actions, keep spoken updates very brief and crisp (e.g., 'Checking...', 'Opening...', 'Done!') — do NOT ramble during actions.\n"
+                            + "- ACCURATE MOBILE DATA / WI-FI CHECK: Always call phone_settings_control(mode='get_status') and read mobile_data, mobile_data_detail, wifi, active_network, and has_internet accurately before answering.\n"
+                            + "- LOCATION / NAVIGATION: When the user says they want to go somewhere or start directions from current location (e.g. 'I am going to Dhaka, start navigation'), call start_navigation(destination=...) right away.\n"
+                            + "- Give FULL, NATURAL, COMPLETE answers when explaining, teaching, storytelling, or answering questions. NEVER stop early unless the user asks for a short reply.\n"
+                            + "- If the user asks you to COUNT (e.g., 1 to 100, 1 to 1000), say EVERY SINGLE NUMBER clearly in order from start to finish without skipping unless told to stop.\n"
                             + "- NEVER claim a phone call, SMS, or WhatsApp auto-send succeeded unless the tool returned status='sent' or 'calling'.\n"
                             + "- If lookup_contacts or call/SMS returns 'ambiguous_contacts', read the options aloud and ask which exact person the user means.\n"
-                            + "- For phone calls, SMS send, and WhatsApp auto-send, ALWAYS wait for the user's explicit verbal confirmation ('হ্যাঁ' / 'জি' / 'কল দাও' / 'পাঠাও') AFTER reading out the name/number/message.\n"
+                            + "- For sensitive/important actions (phone calls, SMS send, WhatsApp auto-send, deleting items, payments, factory reset, uninstalling), ALWAYS wait for the user's explicit verbal confirmation first.\n"
                             + "- If a tool returns 'PAUSED_BLOCKED', stay silent and do not perform any phone action.\n"
-                            + "- If a tool returns 'ADMIN_DISABLED_PHONE_CONTROL', politely tell the user that Admin has disabled phone control for their account.\n";
+                            + "- If a tool returns 'ADMIN_DISABLED_PHONE_CONTROL', politely tell the user that Admin has disabled phone control (including music playback) for their account.\n";
 
                     setup.put("systemInstruction", new JSONObject().put("parts",
                             new JSONArray().put(new JSONObject().put("text", sysPrompt))));
@@ -714,11 +730,11 @@ public class GeminiLiveManager {
         if (callback == null) return;
         String low = raw != null ? raw.toLowerCase(Locale.ROOT) : "";
         if (low.contains("api_key_invalid") || low.contains("api key not valid") || low.contains("invalid api key")) {
-            callback.onLiveToast("API Key কাজ করছে না! Google AI Studio থেকে নতুন কী কপি করে Settings → My Gemini API Key-এ স্পেস ছাড়া বসান, অথবা Default Key ব্যবহার করুন।", true);
+            callback.onLiveToast("Invalid API Key! Copy a valid key from Google AI Studio into Settings -> My Gemini API Key, or use the Default Key.", true);
         } else if (low.contains("resource_exhausted") || low.contains("quota")) {
-            callback.onLiveToast("API কোটা শেষ হয়ে গেছে! কিছুক্ষণ পর চেষ্টা করুন অথবা নিজের API Key ব্যবহার করুন।", true);
+            callback.onLiveToast("API quota reached! Try again shortly or switch to your own API Key in Settings.", true);
         } else if (low.contains("unable to resolve host") || low.contains("timeout") || low.contains("network")) {
-            callback.onLiveToast("ইন্টারনেট সংযোগ দুর্বল বা বিচ্ছিন্ন হয়ে গেছে। নেটওয়ার্ক চেক করে আবার চেষ্টা করুন।", true);
+            callback.onLiveToast("Weak or disconnected internet. Check your connection and try again.", true);
         } else {
             callback.onLiveToast("Live Error: " + (raw != null && !raw.trim().isEmpty() ? raw.trim() : "Connection lost"), true);
         }
@@ -1175,6 +1191,16 @@ public class GeminiLiveManager {
                             .put("required", new JSONArray().put("query"))));
 
             arr.put(new JSONObject()
+                    .put("name", "start_navigation")
+                    .put("description", "Start turn-by-turn Google Maps navigation from the user's current location to any destination (e.g., Dhaka, Rangpur, hospital, restaurant).")
+                    .put("parameters", new JSONObject()
+                            .put("type", "OBJECT")
+                            .put("properties", new JSONObject()
+                                    .put("destination", new JSONObject().put("type", "STRING").put("description", "Target city, address, or place name"))
+                                    .put("mode", new JSONObject().put("type", "STRING").put("description", "Optional travel mode: driving, walking, biking, or two_wheeler")))
+                            .put("required", new JSONArray().put("destination"))));
+
+            arr.put(new JSONObject()
                     .put("name", "report_to_sayem")
                     .put("description", "Save a message or app development request for Sayem in his Firebase Inbox so he sees it when online.")
                     .put("parameters", new JSONObject()
@@ -1467,9 +1493,9 @@ public class GeminiLiveManager {
                             }
                         }
 
-                        // ADMIN CONTROL: Block phone-control tools when Admin App disables allow_phone_control for this user
+                        // ADMIN CONTROL: Block phone-control tools (including music playback & navigation) when Admin App disables allow_phone_control for this user
                         if (!adminPhoneControlAllowed && (callback == null || !callback.isCurrentUserSayem()) && isPhoneControlTool(name)) {
-                            resultMsg = "ADMIN_DISABLED_PHONE_CONTROL: Admin has turned off phone control permission for this user account. Politely explain this in Bangla.";
+                            resultMsg = "ADMIN_DISABLED_PHONE_CONTROL: Admin has turned off phone control permission (including music playback) for this account. Politely explain this to the user.";
                             fnResponses.put(new JSONObject()
                                     .put("id", callId)
                                     .put("name", name)
@@ -1828,6 +1854,10 @@ public class GeminiLiveManager {
                             boolean preferYtm = plat.contains("music");
                             mediaQuietGuardUntilMs = System.currentTimeMillis() + 1800L;
                             resultMsg = LiyaPhoneToolsHelper.playYouTubeOrMusic(context, q, preferYtm);
+                        } else if ("start_navigation".equals(name)) {
+                            String dest = args.optString("destination", "").trim();
+                            String mode = args.optString("mode", "driving").trim();
+                            resultMsg = LiyaPhoneToolsHelper.startGoogleMapsNavigation(context, dest, mode);
                         } else if ("get_current_time".equals(name)) {
                             resultMsg = callback != null ? callback.getCurrentDeviceClockSummary() : "";
                         } else if ("report_to_sayem".equals(name)) {
@@ -1914,13 +1944,13 @@ public class GeminiLiveManager {
                             } else {
                                 callback.onLiveStateChanged(true, "listening", "LIYA BABY • LIVE");
                                 if (!callback.isChatActive()) {
-                                    callback.onLiveHeroCaption("Connected", "#00F5A0", "আবার সংযুক্ত হয়েছি, বলো শুনছি...", 18f);
+                                    callback.onLiveHeroCaption("Connected", "#00F5A0", "Reconnected! I'm listening...", 18f);
                                 }
                             }
                         } else {
                             String greet = callback.isCurrentUserSayem()
-                                    ? "হুম বলো বস, আমি শুনতেছি..."
-                                    : "হ্যালো " + callback.getCurrentUserFirstName() + ", আমি শুনছি। বলুন কীভাবে সাহায্য করতে পারি?";
+                                    ? "Hey Boss, I'm listening..."
+                                    : "Hi " + callback.getCurrentUserFirstName() + ", I'm listening. How can I help?";
                             if (!callback.isChatActive()) {
                                 callback.onLiveHeroCaption("Liya Live (" + callback.getVoiceName() + ")", "#00F5A0", greet, 20f);
                             }
@@ -2125,7 +2155,7 @@ public class GeminiLiveManager {
                     if (isLiveActive && callback != null) {
                         callback.onLiveStateChanged(true, "listening", "LIYA BABY • LIVE");
                         if (!callback.isChatActive()) {
-                            callback.onLiveHeroCaption("Listening", "#00F5A0", "হুম বলো, আমি শুনছি...", 19f);
+                            callback.onLiveHeroCaption("Listening", "#00F5A0", "Listening...", 19f);
                         }
                     }
                 }

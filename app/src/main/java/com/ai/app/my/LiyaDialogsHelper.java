@@ -191,8 +191,8 @@ public class LiyaDialogsHelper {
 
     public static String getLangStyleLabel(String code) {
         if ("english".equals(code)) return "English";
-        if ("banglish".equals(code)) return "বাংলিশ";
-        return "বাংলা";
+        if ("banglish".equals(code)) return "Banglish";
+        return "Bangla";
     }
 
     public static String getPersonalityLabel(String code) {
@@ -1090,20 +1090,16 @@ public class LiyaDialogsHelper {
 
     public static void showVoicePickerDialog(Context ctx, String liveVoiceName, final ModelVoiceListener listener) {
         final String[] voices = new String[]{
-                "Aoede", "Despina", "Achernar", "Sulafat", "Leda", "Kore", "Zephyr", "Puck", "Orus"
+                "Vindemiatrix", "Sulafat", "Aoede", "Leda", "Achernar"
         };
         final String[] voiceDescs = new String[]{
-                "Sweet, melodic & natural (Recommended)",
-                "Warm, expressive & natural",
-                "Soft, gentle & soothing",
-                "Warm & affectionate",
+                "Gentle, calm & sweet (Default)",
+                "Warm, heartfelt & comforting",
+                "Breezy, natural & effortless",
                 "Youthful & lively",
-                "Clear & vibrant",
-                "Bright & friendly",
-                "Playful & upbeat",
-                "Deep & calm"
+                "Soft & mild"
         };
-        CosmicDialogRef ref = inflateCosmicDialog(ctx, R.drawable.ic_waveform, "Select Live Voice", "Choose your preferred live voice", null, "Cancel");
+        CosmicDialogRef ref = inflateCosmicDialog(ctx, R.drawable.ic_waveform, "Select Live Voice", "Saved permanently until you change it", null, "Cancel");
         final Dialog dialog = ref.dialog;
         for (int vi = 0; vi < voices.length; vi++) {
             final String vName = voices[vi];
@@ -1120,6 +1116,126 @@ public class LiyaDialogsHelper {
             @Override public void onClick(View v) { dialog.dismiss(); }
         });
         dialog.show();
+    }
+
+    public static ImageView createCircularAvatarView(Context ctx, int drawableResId, int sizeDp, int borderColor) {
+        float d = ctx.getResources().getDisplayMetrics().density;
+        int sizePx = Math.max(1, Math.round(sizeDp * d));
+        ImageView iv = new ImageView(ctx);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        try {
+            android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeResource(ctx.getResources(), drawableResId);
+            if (src != null) {
+                int minEdge = Math.min(src.getWidth(), src.getHeight());
+                int sx = (src.getWidth() - minEdge) / 2;
+                int sy = (src.getHeight() - minEdge) / 2;
+                android.graphics.Bitmap sq = android.graphics.Bitmap.createBitmap(src, sx, sy, minEdge, minEdge);
+                android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(sq, sizePx, sizePx, true);
+                android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(sizePx, sizePx, android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas canvas = new android.graphics.Canvas(out);
+                android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                paint.setShader(new android.graphics.BitmapShader(scaled, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP));
+                float r = sizePx / 2f;
+                float stroke = Math.max(2f, 2f * d);
+                canvas.drawCircle(r, r, r - stroke, paint);
+                android.graphics.Paint borderPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                borderPaint.setStyle(android.graphics.Paint.Style.STROKE);
+                borderPaint.setStrokeWidth(stroke);
+                borderPaint.setColor(borderColor);
+                canvas.drawCircle(r, r, r - (stroke / 2f), borderPaint);
+                iv.setImageBitmap(out);
+            }
+        } catch (Throwable ignored) {}
+        return iv;
+    }
+
+    public static void showStyledAlert(final Context ctx, String badgeText, String title, String message, String accentHex) {
+        if (ctx == null) return;
+        try {
+            final boolean dark = isDarkMode(ctx);
+            final Dialog dialog = new Dialog(ctx);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            }
+            float d = ctx.getResources().getDisplayMetrics().density;
+            LinearLayout card = new LinearLayout(ctx);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setPadding(Math.round(24 * d), Math.round(24 * d), Math.round(24 * d), Math.round(22 * d));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(Color.parseColor(dark ? "#0D172E" : "#FFFFFF"));
+            bg.setCornerRadius(22 * d);
+            bg.setStroke(Math.round(1 * d), Color.parseColor(dark ? "#24375C" : "#CBD5E1"));
+            card.setBackground(bg);
+
+            int accentColor = Color.parseColor(accentHex != null ? accentHex : "#3B82F6");
+
+            if (badgeText != null && !badgeText.trim().isEmpty()) {
+                TextView badge = new TextView(ctx);
+                badge.setText(badgeText.trim().toUpperCase(Locale.ROOT));
+                badge.setTextSize(10f);
+                badge.setTypeface(Typeface.DEFAULT_BOLD);
+                badge.setTextColor(accentColor);
+                badge.setPadding(Math.round(12 * d), Math.round(4 * d), Math.round(12 * d), Math.round(4 * d));
+                GradientDrawable bBg = new GradientDrawable();
+                bBg.setColor(Color.parseColor(dark ? "#172441" : "#EFF6FF"));
+                bBg.setCornerRadius(20 * d);
+                bBg.setStroke(Math.round(1 * d), accentColor);
+                badge.setBackground(bBg);
+                card.addView(badge);
+            }
+
+            TextView tvTitle = new TextView(ctx);
+            tvTitle.setText(title != null ? title : "Notice");
+            tvTitle.setTextSize(18f);
+            tvTitle.setTypeface(Typeface.DEFAULT_BOLD);
+            tvTitle.setGravity(Gravity.CENTER);
+            tvTitle.setTextColor(Color.parseColor(dark ? "#F8FAFC" : "#0F172A"));
+            LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tLp.topMargin = Math.round(14 * d);
+            card.addView(tvTitle, tLp);
+
+            TextView tvMsg = new TextView(ctx);
+            tvMsg.setText(message != null ? message : "");
+            tvMsg.setTextSize(13.8f);
+            tvMsg.setGravity(Gravity.CENTER);
+            tvMsg.setLineSpacing(Math.round(3 * d), 1.15f);
+            tvMsg.setTextColor(Color.parseColor(dark ? "#9BB2D8" : "#475569"));
+            LinearLayout.LayoutParams mLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            mLp.topMargin = Math.round(10 * d);
+            card.addView(tvMsg, mLp);
+
+            TextView btnOk = new TextView(ctx);
+            btnOk.setText("Got It");
+            btnOk.setTextSize(14f);
+            btnOk.setTypeface(Typeface.DEFAULT_BOLD);
+            btnOk.setGravity(Gravity.CENTER);
+            btnOk.setTextColor(Color.WHITE);
+            btnOk.setPadding(Math.round(20 * d), Math.round(12 * d), Math.round(20 * d), Math.round(12 * d));
+            GradientDrawable oBg = new GradientDrawable();
+            oBg.setColor(accentColor);
+            oBg.setCornerRadius(14 * d);
+            btnOk.setBackground(oBg);
+            btnOk.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { dialog.dismiss(); }
+            });
+            LinearLayout.LayoutParams bLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bLp.topMargin = Math.round(20 * d);
+            card.addView(btnOk, bLp);
+
+            dialog.setContentView(card);
+            if (dialog.getWindow() != null) {
+                int w = Math.round(ctx.getResources().getDisplayMetrics().widthPixels * 0.88f);
+                dialog.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            dialog.show();
+        } catch (Throwable ignored) {
+            Toast.makeText(ctx, message != null ? message : title, Toast.LENGTH_LONG).show();
+        }
     }
 
     public static void showSettingsDialog(final Context ctx, String infoText, String ownerPhone, String ownerTelegram,
@@ -1409,8 +1525,8 @@ public class LiyaDialogsHelper {
                                 "Language & Voice Style",
                                 "Select preferred reply language",
                                 new String[]{"bangla", "english", "banglish"},
-                                new String[]{"বাংলা (Bangla)", "English", "বাংলিশ (Banglish)"},
-                                new String[]{"বাংলা লিপিতে স্বাভাবিক ও সুন্দর উত্তর", "Natural & clear English replies", "Bengali written in English letters"},
+                                new String[]{"Bangla", "English", "Banglish"},
+                                new String[]{"Natural Bengali replies in Bangla script", "Natural & clear English replies", "Bengali written in English letters"},
                                 curLang,
                                 new OptionSelectListener() {
                                     @Override public void onSelected(String value) {

@@ -785,7 +785,9 @@ public class LiyaPhoneToolsHelper {
             } catch (Exception ignored) {}
 
             boolean mobileDataOn = false;
+            boolean hasInternet = false;
             String activeNet = "NONE";
+            String mobileDataDetail = "off";
             try {
                 ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
                 boolean hasCellularTransport = false;
@@ -798,6 +800,9 @@ public class LiyaPhoneToolsHelper {
                             if (caps != null) {
                                 hasCellularTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR);
                                 hasWifiTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+                                boolean capNet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                                boolean capVal = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                                hasInternet = capNet && capVal;
                             }
                         }
                     } else {
@@ -805,35 +810,62 @@ public class LiyaPhoneToolsHelper {
                         if (ni != null && ni.isConnected()) {
                             hasCellularTransport = ni.getType() == ConnectivityManager.TYPE_MOBILE;
                             hasWifiTransport = ni.getType() == ConnectivityManager.TYPE_WIFI;
+                            hasInternet = true;
                         }
                     }
                 }
                 if (hasWifiTransport) activeNet = "WIFI";
                 else if (hasCellularTransport) activeNet = "MOBILE_DATA";
 
-                int dataGlobal = Settings.Global.getInt(ctx.getContentResolver(), "mobile_data", -1);
-                int dataSim1 = Settings.Global.getInt(ctx.getContentResolver(), "mobile_data1", -1);
-                int dataSim2 = Settings.Global.getInt(ctx.getContentResolver(), "mobile_data2", -1);
-                boolean settingEnabled = (dataGlobal == 1) || (dataSim1 == 1) || (dataSim2 == 1);
-
+                boolean checkedAuthoritative = false;
                 boolean telEnabled = false;
                 try {
                     if (Build.VERSION.SDK_INT >= 26) {
                         TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
                         if (tm != null && ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
                             telEnabled = tm.isDataEnabled();
+                            checkedAuthoritative = true;
                         }
                     }
                 } catch (Exception ignored) {}
 
-                mobileDataOn = hasCellularTransport || settingEnabled || telEnabled;
+                boolean settingEnabled = false;
+                if (!checkedAuthoritative) {
+                    int dataGlobal = Settings.Global.getInt(ctx.getContentResolver(), "mobile_data", -1);
+                    if (dataGlobal == 0) {
+                        settingEnabled = false;
+                    } else if (dataGlobal == 1) {
+                        settingEnabled = true;
+                    } else if (Build.VERSION.SDK_INT >= 24) {
+                        try {
+                            int defSub = android.telephony.SubscriptionManager.getDefaultDataSubscriptionId();
+                            if (defSub != android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                                int subVal = Settings.Global.getInt(ctx.getContentResolver(), "mobile_data" + defSub, -1);
+                                if (subVal >= 0) settingEnabled = (subVal == 1);
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                }
+
+                if (hasCellularTransport) {
+                    mobileDataOn = true;
+                    mobileDataDetail = "connected_cellular";
+                } else if (checkedAuthoritative) {
+                    mobileDataOn = telEnabled;
+                    mobileDataDetail = telEnabled ? (hasWifiTransport ? "toggle_on_wifi_active" : "toggle_on_not_connected") : "off";
+                } else {
+                    mobileDataOn = settingEnabled;
+                    mobileDataDetail = settingEnabled ? (hasWifiTransport ? "toggle_on_wifi_active" : "toggle_on_not_connected") : "off";
+                }
             } catch (Exception ignored) {}
 
             boolean mediaPlaying = am != null && am.isMusicActive();
 
             root.put("wifi", wifiOn ? "ON" : "OFF");
             root.put("mobile_data", mobileDataOn ? "ON" : "OFF");
+            root.put("mobile_data_detail", mobileDataDetail);
             root.put("active_network", activeNet);
+            root.put("has_internet", hasInternet);
             root.put("music_or_video_playing", mediaPlaying);
             root.put("bluetooth", btStatus);
             root.put("flashlight", torchKnownOn ? "ON" : "OFF");
@@ -1443,6 +1475,81 @@ public class LiyaPhoneToolsHelper {
             return "DONE: " + label + ". (Confirm briefly ONCE.)";
         } catch (Exception e) {
             return "Media control error: " + e.getMessage();
+        }
+    }
+
+    public static boolean isInternetAvailable(Context ctx) {
+        if (ctx == null) return false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            if (Build.VERSION.SDK_INT >= 23) {
+                Network net = cm.getActiveNetwork();
+                if (net == null) return false;
+                NetworkCapabilities caps = cm.getNetworkCapabilities(net);
+                if (caps == null) return false;
+                return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+                        || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN));
+            } else {
+                NetworkInfo ni = cm.getActiveNetworkInfo();
+                return ni != null && ni.isConnected();
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static String startGoogleMapsNavigation(Context ctx, String destination, String mode) {
+        if (ctx == null) return "Context unavailable";
+        String dest = destination != null ? destination.trim() : "";
+        if (dest.isEmpty()) return "Missing destination. Ask the user where they want to go.";
+        String navMode = "d";
+        if (mode != null) {
+            String m = mode.trim().toLowerCase(Locale.ROOT);
+            if (m.contains("walk")) navMode = "w";
+            else if (m.contains("bike") || m.contains("cycle")) navMode = "b";
+            else if (m.contains("two") || m.contains("motor")) navMode = "l";
+        }
+
+        boolean locationOn = true;
+        try {
+            android.location.LocationManager lm = (android.location.LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null) {
+                if (Build.VERSION.SDK_INT >= 28) {
+                    locationOn = lm.isLocationEnabled();
+                } else {
+                    int lmMode = Settings.Secure.getInt(ctx.getContentResolver(), Settings.Secure.LOCATION_MODE, Settings.Secure.LOCATION_MODE_OFF);
+                    locationOn = lmMode != Settings.Secure.LOCATION_MODE_OFF;
+                }
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            Uri navUri = Uri.parse("google.navigation:q=" + Uri.encode(dest) + "&mode=" + navMode);
+            Intent mapIntent = new Intent(Intent.ACTION_VIEW, navUri);
+            mapIntent.setPackage("com.google.android.apps.maps");
+            mapIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (mapIntent.resolveActivity(ctx.getPackageManager()) != null) {
+                ctx.startActivity(mapIntent);
+                return locationOn
+                        ? "DONE: Started Google Maps navigation to " + dest + " from current location."
+                        : "STARTED: Opened Google Maps navigation to " + dest + ", but GPS/Location is currently OFF. Tell the user to turn on Location.";
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            Uri webUri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + Uri.encode(dest));
+            Intent webIntent = new Intent(Intent.ACTION_VIEW, webUri);
+            webIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(webIntent);
+            return locationOn
+                    ? "DONE: Opened directions to " + dest + " in Maps/Browser."
+                    : "STARTED: Opened directions to " + dest + ", but GPS/Location is currently OFF. Tell the user to turn on Location.";
+        } catch (Exception e) {
+            return "Failed to start navigation: " + e.getMessage();
         }
     }
 }

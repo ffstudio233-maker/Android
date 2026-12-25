@@ -295,7 +295,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (!missing.isEmpty()) {
-            tvSplashStatus.setText("প্রয়োজনীয় সব পারমিশন নেওয়া হচ্ছে...");
+            tvSplashStatus.setText("Requesting required permissions...");
             ActivityCompat.requestPermissions(this, missing.toArray(new String[0]), REQ_SPLASH_PERMS);
         } else {
             checkSpecialPermissionsOrProceed();
@@ -385,7 +385,7 @@ public class MainActivity extends AppCompatActivity {
         root.addView(title);
 
         TextView sub = new TextView(this);
-        sub.setText("Liya Baby-কে পুরোপুরি কাজ করতে নিচের পারমিশনগুলো অন করে দিন:");
+        sub.setText("Enable these permissions so Liya Baby can work properly:");
         sub.setTextColor(textSec);
         sub.setTextSize(12.8f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
@@ -401,25 +401,25 @@ public class MainActivity extends AppCompatActivity {
         sv.addView(list);
 
         badgeOverlay = addSpecialPermRow(list, cardBg, stroke, textPri, textSec,
-                "Floating Orb (Overlay)", "অ্যাপের বাইরেও স্ক্রিনে Orb ভাসমান রাখতে",
+                "Floating Orb (Overlay)", "Keep the floating orb active outside the app",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openOverlaySettings(); }
                 });
 
         badgeAllFiles = addSpecialPermRow(list, cardBg, stroke, textPri, textSec,
-                "All Files Access", "ফাইল ম্যানেজার ও মিডিয়া অ্যাক্সেসের জন্য",
+                "All Files Access", "Access files and local media when needed",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openAllFilesSettings(); }
                 });
 
         badgeNotif = addSpecialPermRow(list, cardBg, stroke, textPri, textSec,
-                "Notification Access (Optional)", "নোটিফিকেশন পড়ে শোনানোর জন্য",
+                "Notification Access (Optional)", "Read and reply to notifications by voice",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openSafeSettings(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS); }
                 });
 
         badgeAccess = addSpecialPermRow(list, cardBg, stroke, textPri, textSec,
-                "Accessibility Control (Optional)", "ভয়েস কমান্ডে অ্যাপ কন্ট্রোলের জন্য",
+                "Accessibility Control (Optional)", "Allow hands-free screen navigation by voice",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openSafeSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS); }
                 });
@@ -590,7 +590,7 @@ public class MainActivity extends AppCompatActivity {
     private void proceedNext() {
         if (navigated) return;
         navigated = true;
-        if (tvSplashStatus != null) tvSplashStatus.setText("প্রস্তুত হচ্ছে...");
+        if (tvSplashStatus != null) tvSplashStatus.setText("Getting ready...");
         handler.postDelayed(new Runnable() {
             @Override
             public void run() {

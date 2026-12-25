@@ -169,7 +169,7 @@ public final class LiyaCrashHelper {
         root.addView(tvTitle);
 
         TextView tvSub = new TextView(activity);
-        tvSub.setText("নিচের Copy Error বাটনে চাপ দিয়ে লেখাটা কপি করে পাঠিয়ে দাও:");
+        tvSub.setText("Tap Copy Error below and send the details so we can fix it:");
         tvSub.setTextColor(Color.parseColor("#CBD5E1"));
         tvSub.setTextSize(13f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
