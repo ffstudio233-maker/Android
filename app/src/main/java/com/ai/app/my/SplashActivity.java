@@ -1806,9 +1806,13 @@ public class SplashActivity extends AppCompatActivity implements GeminiLiveManag
                 getLocalMediaFileCount(), formatBytesReadable(getLocalMediaCacheBytes()),
                 new LiyaDialogsHelper.SettingsListener() {
                     @Override public void onOpenNexFileHub() {
-                        Intent nf = new Intent(SplashActivity.this, NexFileHomeActivity.class);
-                        nf.putExtra(NexFileHomeActivity.EXTRA_UNLOCKED, true);
-                        startActivity(nf);
+                        Intent nf = getPackageManager().getLaunchIntentForPackage(NexFileCommandParser.NEXFILE_PACKAGE);
+                        if (nf != null) {
+                            nf.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(nf);
+                        } else {
+                            Toast.makeText(SplashActivity.this, "NexFile আলাদা অ্যাপ হিসেবে ইনস্টল করা নেই।", Toast.LENGTH_SHORT).show();
+                        }
                     }
                     @Override public void onRequestPermissions() {
                         prefs.edit().putBoolean("asked_all_files_perm", false).apply();
